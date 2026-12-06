@@ -20,10 +20,11 @@ export function createPrivateReportQueue(storage, account, deliver) {
     return report;
   }
 
-  function flush() {
+  function flush(onlyDate) {
     const run = serial.then(async () => {
       const confirmed = [];
       for (const [date, staged] of Object.entries(read())) {
+        if (onlyDate !== undefined && date !== onlyDate) continue;
         const snapshot = JSON.stringify(staged);
         const report = preparePrivateReport({days: {[date]: staged}}, date);
         const receipt = await deliver(account, report);

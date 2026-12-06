@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {createPrivateReportQueue, preparePrivateReport} from './bilan-prive.mjs';
+
+const date = '2026-12-10';
+const data = (kcal) => ({days:{[date]:{kcal,protein:172,steps:0,weight:86,notes:'exclure'}}});
+const first = preparePrivateReport(data(2040),date);
+assert.deepEqual(first,{version:1,date,kcal:2040,protein:172,steps:0});
+assert.throws(() => preparePrivateReport({},date),/Aucune journée/);
+const saved = new Map();
+const storage = {getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+const receipt = (account,report) => ({account,report});
+const offline = createPrivateReportQueue(storage,'owner',async()=>{throw Error('Hors ligne');});
+offline.stage(data(2040),date);
+await assert.rejects(offline.flush(),/Hors ligne/);
+const stranger = createPrivateReportQueue(storage,'other',()=>{throw Error('Fuite');});
+assert.deepEqual(await stranger.flush(),[]);
+const divergent = createPrivateReportQueue(storage,'owner',async(a,r)=>receipt(a,{...r,kcal:1}));
+await assert.rejects(divergent.flush(),/relecture/);
+const remote = new Map();
+const retry = createPrivateReportQueue(storage,'owner',async(a,r)=>{
+  remote.set(r.date,r);
+  if(r.kcal===2040)retry.stage(data(2075),date);
+  return receipt(a,r);
+});
+assert.deepEqual(await retry.flush(),[date]);
+assert.deepEqual(await retry.flush(),[date]);
+assert.deepEqual(await retry.flush(),[]);
+assert.equal(remote.size,1);
+assert.equal(remote.get(date).kcal,2075);
+console.log('OK · minimisation, isolation du compte, hors ligne, relecture et correction.');
